@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>小天才比大小挑戰</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f0f9ff;
+            --block-color: #ffcc00;
+            --success-color: #4caf50;
+        }
+
+        body {
+            font-family: 'Arial Rounded MT Bold', 'Helvetica', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            width: 90%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .stat-box {
+            background: white;
+            padding: 10px 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-size: 1.5rem;
+            font-weight: bold;
+        }
+
+        #timer { color: #e91e63; }
+        #score { color: #2196f3; }
+
+        h1 {
+            margin-bottom: 40px;
+            color: #333;
+            text-shadow: 2px 2px white;
+        }
+
+        #game-area {
+            display: flex;
+            gap: 15px;
+            padding: 20px;
+            min-height: 150px;
+            align-items: center;
+        }
+
+        .number-block {
+            width: 100px;
+            height: 100px;
+            background-color: var(--block-color);
+            border: 5px solid #ff9800;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: bold;
+            color: #444;
+            cursor: grab;
+            user-select: none;
+            box-shadow: 0 6px 0 #e6b800;
+            transition: transform 0.1s, background-color 0.3s;
+        }
+
+        .number-block:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+
+        .sortable-ghost {
+            opacity: 0.3;
+        }
+
+        /* 答對時的特效 */
+        .correct-animation {
+            background-color: var(--success-color) !important;
+            border-color: #2e7d32 !important;
+            box-shadow: 0 6px 0 #1b5e20 !important;
+            color: white !important;
+            transform: scale(1.1);
+        }
+
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        button {
+            padding: 20px 40px;
+            font-size: 2rem;
+            background: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 6px 0 #2e7d32;
+        }
+
+        button:active { transform: translateY(4px); box-shadow: 0 2px 0 #2e7d32; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="stat-box" id="timer">剩餘時間: 120</div>
+        <div class="stat-box" id="score">得分: 0</div>
+    </div>
+
+    <h1 id="hint">把數字從小到大排好喔！</h1>
+
+    <div id="game-area">
+        </div>
+
+    <div id="start-screen">
+        <h1 style="font-size: 3rem;">數字小遊戲</h1>
+        <p>120秒內挑戰最高分！</p>
+        <button onclick="startGame()">開始遊戲</button>
+    </div>
+
+    <script>
+        let score = 0;
+        let timeLeft = 120;
+        let gameActive = false;
+        let timerInterval;
+        let currentNumbers = [];
+        const gameArea = document.getElementById('game-area');
+
+        // 初始化拖曳功能
+        const sortable = new Sortable(gameArea, {
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            onEnd: checkOrder
+        });
+
+        function generateNumbers() {
+            const isThousands = Math.random() > 0.5;
+            const diffLimit = isThousands ? 100 : 30;
+            const startRange = isThousands ? [1000, 9000] : [100, 900];
+            
+            let startNum = Math.floor(Math.random() * (startRange[1] - startRange[0])) + startRange[0];
+            let nums = [startNum];
+
+            // 確保五個數字不重複且符合間距規則
+            while(nums.length < 5) {
+                let nextNum = nums[nums.length - 1] + Math.floor(Math.random() * (diffLimit - 5)) + 5;
+                if (!nums.includes(nextNum)) {
+                    nums.push(nextNum);
+                }
+            }
+            
+            currentNumbers = [...nums].sort((a, b) => a - b);
+            return nums.sort(() => Math.random() - 0.5); // 隨機亂序
+        }
+
+        function renderBlocks() {
+            const nums = generateNumbers();
+            gameArea.innerHTML = '';
+            nums.forEach(num => {
+                const div = document.createElement('div');
+                div.className = 'number-block';
+                div.setAttribute('data-value', num);
+                div.innerText = num;
+                gameArea.appendChild(div);
+            });
+        }
+
+        function checkOrder() {
+            if (!gameActive) return;
+
+            const currentOrder = Array.from(gameArea.children).map(el => parseInt(el.getAttribute('data-value')));
+            const isCorrect = currentOrder.every((val, index) => val === currentNumbers[index]);
+
+            if (isCorrect) {
+                gameActive = false; // 暫停操作
+                score++;
+                document.getElementById('score').innerText = `得分: ${score}`;
+                
+                // 答對特效
+                Array.from(gameArea.children).forEach(el => el.classList.add('correct-animation'));
+                
+                setTimeout(() => {
+                    if (timeLeft > 0) {
+                        gameActive = true;
+                        renderBlocks();
+                    }
+                }, 800);
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            timeLeft = 120;
+            gameActive = true;
+            document.getElementById('score').innerText = `得分: ${score}`;
+            document.getElementById('start-screen').style.display = 'none';
+            renderBlocks();
+            
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timer').innerText = `剩餘時間: ${timeLeft}`;
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function endGame() {
+            gameActive = false;
+            clearInterval(timerInterval);
+            alert(`遊戲結束！你的得分是: ${score}`);
+            document.getElementById('start-screen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
